@@ -1,0 +1,57 @@
+.table-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 20px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.table-card-header h2 {
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.questions-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.questions-table th {
+  background-color: var(--bg-surface-muted);
+  padding: 14px 18px;
+  text-align: left;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.questions-table th.sortable {
+  cursor: pointer;
+  user-select: none;
+}
+
+.questions-table th.sortable:hover {
+  color: var(--primary);
+}
+
+.questions-table td {
+  padding: 15px 18px;
+  border-bottom: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+.questions-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.questions-table tbody tr:hover {
+  background-color: #f8faff;
+}

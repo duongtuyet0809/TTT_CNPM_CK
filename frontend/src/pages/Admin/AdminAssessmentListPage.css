@@ -1,0 +1,100 @@
+.admin-exams-container {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 28px 32px 48px;
+}
+
+.admin-exams-container .exams-header {
+  margin-bottom: 20px;
+}
+
+.admin-exams-container .exams-header h2 {
+  font-size: 25px;
+  font-weight: 800;
+  color: var(--text-primary);
+  margin: 0;
+}
+
+.exams-filters {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: 18px;
+  padding: 16px 20px;
+  box-shadow: var(--shadow-card);
+  display: grid;
+  grid-template-columns: 2fr 1fr 1fr 1.2fr auto;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.exams-filters input,
+.exams-filters select {
+  padding: 10px 13px;
+  border: 1.5px solid var(--border-color);
+  border-radius: 11px;
+  font-size: 14px;
+  color: var(--text-primary);
+  background: #ffffff;
+}
+
+.exams-filters input:focus,
+.exams-filters select:focus {
+  outline: none;
+  border-color: var(--primary);
+}
+
+.exams-filters button {
+  padding: 10px 22px;
+  border: none;
+  border-radius: 11px;
+  background: linear-gradient(135deg, #1e1b4b 0%, #4f46e5 100%);
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.admin-exam-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.btn-exam-results {
+  padding: 7px 14px;
+  border-radius: 10px;
+  border: 1.5px solid var(--border-color);
+  background: #ffffff;
+  color: var(--primary);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.btn-exam-results:hover {
+  background: var(--primary-soft);
+  border-color: #c7d2fe;
+}
+
+.admin-exam-actions .btn-delete {
+  padding: 7px 14px;
+  border-radius: 10px;
+  border: 1px solid #fecaca;
+  background: var(--danger-soft);
+  color: #b91c1c;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.admin-exam-actions .btn-delete:hover {
+  background: #dc2626;
+  border-color: #dc2626;
+  color: #ffffff;
+}
+
+@media (max-width: 960px) {
+  .admin-exams-container {
+    padding: 20px 16px 36px;
+  }
+
+  .exams-filters {
+    grid-template-columns: 1fr;
+  }
+}
