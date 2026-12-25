@@ -293,6 +293,7 @@ const populateSampleDatabase = async () => {
     await Result.deleteMany({});
 
     const adminAccount = new User({
+      hoTen: 'Admin User',
       username: 'Admin User',
       email: 'admin@test.com',
       role: 'admin',
@@ -301,6 +302,7 @@ const populateSampleDatabase = async () => {
     await adminAccount.save();
 
     const teacherAccount = new User({
+      hoTen: 'Demo Teacher',
       username: 'Demo Teacher',
       email: 'teacher@test.com',
       role: 'teacher',
@@ -386,6 +388,7 @@ const populateSampleDatabase = async () => {
     await finishedAssessment.save();
 
     const studentAccount = new User({
+      hoTen: 'Demo Student',
       username: 'Demo Student',
       email: 'student@test.com',
       role: 'student',
@@ -395,6 +398,7 @@ const populateSampleDatabase = async () => {
 
     const demoSubmission = new Result({
       student: studentAccount._id,
+      hoTen: studentAccount.hoTen,
       exam: finishedAssessment._id,
       answers: finishedAssessment.questions.map((q) => ({
         questionText: q.questionText,

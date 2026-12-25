@@ -137,7 +137,7 @@ function StudentAssessmentListPage() {
                     <td>{examRow.durationMinutes ? `${examRow.durationMinutes} phút` : `${examRow.questions?.length * 2 || 0} phút`}</td>
                     <td>
                       <span className={`status-badge ${examRow.status}`}>
-                        {isDone ? '✓ Đã hoàn thành' : isActive ? '● Đang diễn ra' : isClosed ? 'Đã kết thúc' : 'Sắp diễn ra'}
+                        {isDone ? '✓ Đã hoàn thành' : isActive ? '● Đang diễn ra' : isClosed ? 'Đã kết thúc' : 'Chưa mở'}
                       </span>
                     </td>
                     <td className="text-center">
@@ -155,7 +155,7 @@ function StudentAssessmentListPage() {
                             disabled={!isActive}
                             onClick={() => routerNavigate(`/student/exam-detail/${examRow._id}`)}
                           >
-                            Tham gia
+                            {isActive ? 'Tham gia' : isClosed ? 'Đã kết thúc' : 'Chưa mở'}
                           </button>
                         )}
                       </div>

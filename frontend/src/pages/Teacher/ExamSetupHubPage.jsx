@@ -25,8 +25,8 @@ function ExamSetupHubPage() {
 
           <div className="selection-card" onClick={() => routerNavigate('/teacher/import')}>
             <div className="card-icon"></div>
-            <h3>Tự Import</h3>
-            <p>Tải lên file câu hỏi hoặc nhập thủ công từng câu ngay tại đây.</p>
+            <h3>Import CSV / Excel</h3>
+            <p>Tải lên file CSV (UTF-8) hoặc Excel chứa câu hỏi, xem trước lỗi từng dòng và gắn vào đề thi ngay.</p>
             <button className="btn-select">Bắt đầu</button>
           </div>
         </div>

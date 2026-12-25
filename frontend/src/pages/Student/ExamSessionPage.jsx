@@ -21,12 +21,31 @@ function ExamSessionPage() {
   const [secondsRemaining, setSecondsRemaining] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
   const [renderedItems, setRenderedItems] = useState([]);
+  const [accessBlockedReason, setAccessBlockedReason] = useState('');
 
   const [tabSwitchCount, setTabSwitchCount] = useState(0);
   const [alertVisible, setAlertVisible] = useState(false);
+  const [submitConfirmVisible, setSubmitConfirmVisible] = useState(false);
   const [isSending, setIsSending] = useState(false);
 
   const draftStorageKey = `draft_exam_${id}`;
+
+  const persistDraftSnapshot = useCallback(
+    (nextAnswers, nextTime, nextQuestions, nextWarnings) => {
+      if (nextQuestions.length > 0 && nextTime > 0) {
+        localStorage.setItem(
+          draftStorageKey,
+          JSON.stringify({
+            answers: nextAnswers,
+            timeLeft: nextTime,
+            displayQuestions: nextQuestions,
+            cheatWarnings: nextWarnings
+          })
+        );
+      }
+    },
+    [draftStorageKey]
+  );
 
   useEffect(() => {
     const onTabVisibilityChange = () => {
@@ -45,14 +64,30 @@ function ExamSessionPage() {
       .then((examList) => {
         const matchedExam = examList.find((item) => item._id === id);
         if (matchedExam) {
+          const nowMs = Date.now();
+          const openMs = new Date(matchedExam.startTime).getTime();
+          const closeMs = new Date(matchedExam.endTime).getTime();
+
+          if (nowMs < openMs) {
+            setAccessBlockedReason('Kỳ thi chưa mở. Vui lòng quay lại khi đến giờ làm bài.');
+            setIsLoading(false);
+            return;
+          }
+
+          if (nowMs >= closeMs) {
+            setAccessBlockedReason('Kỳ thi đã kết thúc. Không thể bắt đầu làm bài mới.');
+            setIsLoading(false);
+            return;
+          }
+
           setAssessmentDoc(matchedExam);
 
           const savedDraftRaw = localStorage.getItem(draftStorageKey);
           if (savedDraftRaw) {
             const parsedDraft = JSON.parse(savedDraftRaw);
-            setPickedOptions(parsedDraft.answers);
+            setPickedOptions(parsedDraft.answers || {});
             setSecondsRemaining(parsedDraft.timeLeft);
-            setRenderedItems(parsedDraft.displayQuestions);
+            setRenderedItems(parsedDraft.displayQuestions || []);
             setTabSwitchCount(parsedDraft.cheatWarnings || 0);
           } else {
             const totalMinutes = matchedExam.durationMinutes && matchedExam.durationMinutes > 0
@@ -85,22 +120,18 @@ function ExamSessionPage() {
 
   useEffect(() => {
     if (!isLoading && renderedItems.length > 0 && secondsRemaining > 0 && !isSending) {
-      const draftSnapshot = {
-        answers: pickedOptions,
-        timeLeft: secondsRemaining,
-        displayQuestions: renderedItems,
-        cheatWarnings: tabSwitchCount
-      };
-      localStorage.setItem(draftStorageKey, JSON.stringify(draftSnapshot));
+      persistDraftSnapshot(pickedOptions, secondsRemaining, renderedItems, tabSwitchCount);
     }
-  }, [pickedOptions, secondsRemaining, renderedItems, tabSwitchCount, isLoading, isSending, draftStorageKey]);
+  }, [pickedOptions, secondsRemaining, renderedItems, tabSwitchCount, isLoading, isSending, persistDraftSnapshot]);
 
   const submitAttempt = useCallback(async () => {
+    setSubmitConfirmVisible(false);
     setIsSending(true);
 
     const cachedRaw = localStorage.getItem('currentUser');
     if (!cachedRaw) {
       alert('Hết phiên làm việc, vui lòng đăng nhập lại');
+      setIsSending(false);
       return;
     }
     const account = JSON.parse(cachedRaw);
@@ -108,6 +139,7 @@ function ExamSessionPage() {
     const submissionBody = {
       examId: id,
       studentId: account.id || account._id,
+      hoTen: account.hoTen || account.name || '',
       studentAnswers: pickedOptions
     };
 
@@ -121,7 +153,11 @@ function ExamSessionPage() {
       const responseData = await res.json();
       if (res.ok) {
         localStorage.removeItem(draftStorageKey);
-        alert(`Nộp bài thành công!\nĐiểm của bạn: ${responseData.score}\nSố lần cảnh báo gian lận: ${tabSwitchCount}`);
+        const correctSummary =
+          responseData.correctCount !== undefined && responseData.totalQuestions !== undefined
+            ? `\nSố câu đúng: ${responseData.correctCount}/${responseData.totalQuestions}`
+            : '';
+        alert(`Nộp bài thành công!\nĐiểm của bạn: ${responseData.score} / 10${correctSummary}\nSố lần cảnh báo gian lận: ${tabSwitchCount}`);
         routerNavigate('/student/join');
       } else {
         alert(responseData.message || 'Lỗi khi nộp bài');
@@ -148,11 +184,27 @@ function ExamSessionPage() {
   }, [secondsRemaining, isLoading, assessmentDoc, alertVisible, isSending, submitAttempt]);
 
   if (isLoading) return <div className="take-exam-loading">Đang tải đề thi...</div>;
+  if (accessBlockedReason) {
+    return (
+      <div className="take-exam-error" style={{ flexDirection: 'column', gap: 16 }}>
+        <div>{accessBlockedReason}</div>
+        <button
+          type="button"
+          className="btn-submit-exam"
+          style={{ maxWidth: 240 }}
+          onClick={() => routerNavigate('/student/join')}
+        >
+          ← Quay lại danh sách kỳ thi
+        </button>
+      </div>
+    );
+  }
   if (!assessmentDoc) return <div className="take-exam-error">Không tìm thấy đề thi</div>;
 
   const completedQuestionTotal = renderedItems.filter(
     (item) => pickedOptions[item.originalQIdx] !== undefined
   ).length;
+  const unansweredCount = renderedItems.length - completedQuestionTotal;
   const completionPct = renderedItems.length > 0
     ? Math.round((completedQuestionTotal / renderedItems.length) * 100)
     : 0;
@@ -170,19 +222,46 @@ function ExamSessionPage() {
               className="cheat-confirm-btn"
               onClick={() => {
                 setAlertVisible(false);
-                localStorage.setItem(
-                  draftStorageKey,
-                  JSON.stringify({
-                    answers: pickedOptions,
-                    timeLeft: secondsRemaining,
-                    displayQuestions: renderedItems,
-                    cheatWarnings: tabSwitchCount
-                  })
-                );
+                persistDraftSnapshot(pickedOptions, secondsRemaining, renderedItems, tabSwitchCount);
               }}
             >
               Tôi đã hiểu và cam kết không tái phạm
             </button>
+          </div>
+        </div>
+      )}
+
+      {submitConfirmVisible && (
+        <div className="cheat-modal-overlay">
+          <div className="cheat-modal-card">
+            <div className="cheat-modal-icon">📝</div>
+            <h2>XÁC NHẬN NỘP BÀI</h2>
+            <p>
+              Bạn đã trả lời <strong>{completedQuestionTotal}/{renderedItems.length}</strong> câu hỏi
+              {unansweredCount > 0 ? ` (còn ${unansweredCount} câu chưa trả lời)` : ''}.
+            </p>
+            <p style={{ fontSize: '13.5px', color: '#64748b' }}>
+              Sau khi xác nhận nộp bài, bạn sẽ không thể chỉnh sửa đáp án.
+            </p>
+            <div style={{ display: 'flex', gap: '12px', marginTop: '18px' }}>
+              <button
+                type="button"
+                className="cheat-confirm-btn"
+                style={{ flex: 1, background: '#e2e8f0', color: '#1e293b' }}
+                onClick={() => setSubmitConfirmVisible(false)}
+              >
+                Hủy (Tiếp tục làm)
+              </button>
+              <button
+                type="button"
+                className="cheat-confirm-btn"
+                style={{ flex: 1, background: '#059669' }}
+                onClick={submitAttempt}
+                disabled={isSending}
+              >
+                Xác nhận nộp bài
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -228,7 +307,11 @@ function ExamSessionPage() {
                         <input
                           type="radio"
                           name={`q-${questionItem.originalQIdx}`}
-                          onChange={() => setPickedOptions({ ...pickedOptions, [questionItem.originalQIdx]: choiceObj.originalOIdx })}
+                          onChange={() => {
+                            const updated = { ...pickedOptions, [questionItem.originalQIdx]: choiceObj.originalOIdx };
+                            setPickedOptions(updated);
+                            persistDraftSnapshot(updated, secondsRemaining, renderedItems, tabSwitchCount);
+                          }}
                           checked={isPicked}
                         />
                         <span className="option-letter">{String.fromCharCode(65 + choiceViewIdx)}</span>
@@ -275,6 +358,7 @@ function ExamSessionPage() {
                   type="button"
                   key={viewIdx}
                   onClick={() => {
+                    persistDraftSnapshot(pickedOptions, secondsRemaining, renderedItems, tabSwitchCount);
                     const cardEl = document.getElementById(`question-card-${viewIdx}`);
                     if (cardEl) cardEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
                   }}
@@ -290,7 +374,12 @@ function ExamSessionPage() {
             </div>
           </div>
 
-          <button className="btn-submit-exam" onClick={submitAttempt} disabled={isSending}>
+          <button
+            type="button"
+            className="btn-submit-exam"
+            onClick={() => setSubmitConfirmVisible(true)}
+            disabled={isSending}
+          >
             {isSending ? 'Đang nộp...' : 'Nộp bài'}
           </button>
         </aside>

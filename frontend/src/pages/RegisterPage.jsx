@@ -35,6 +35,7 @@ function RegisterPage() {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
+          hoTen: registrationFields.name,
           username: registrationFields.name,
           email: registrationFields.email,
           password: registrationFields.password,

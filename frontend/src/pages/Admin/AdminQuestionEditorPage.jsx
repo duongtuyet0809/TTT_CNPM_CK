@@ -1,14 +1,17 @@
 import React, { useState, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import AdminSidebarShell from '../../components/AdminSidebarShell';
+import FormulaText from '../../components/FormulaText';
 import '../Teacher/QuestionAuthorPage.css';
 
 function AdminQuestionEditorPage() {
-  const urlSearch = new URLSearchParams(window.location.search);
-  const editingQuestionId = urlSearch.get('id');
+  const [searchParams] = useSearchParams();
+  const editingQuestionId = searchParams.get('id');
 
   const [questionDraft, setQuestionDraft] = useState({
     subject: 'Toán',
     grade: '12',
+    topic: '',
     difficulty: 'medium',
     content: '',
     optionA: '',
@@ -19,6 +22,7 @@ function AdminQuestionEditorPage() {
     explanation: ''
   });
   const [statusNotice, setStatusNotice] = useState({ text: '', type: '' });
+  const [syncWarning, setSyncWarning] = useState('');
 
   useEffect(() => {
     if (editingQuestionId) {
@@ -30,6 +34,7 @@ function AdminQuestionEditorPage() {
             setQuestionDraft({
               subject: matchedItem.subject,
               grade: matchedItem.grade,
+              topic: matchedItem.topic || '',
               difficulty: matchedItem.difficulty,
               content: matchedItem.content,
               optionA: matchedItem.options?.[0]?.text || '',
@@ -52,20 +57,45 @@ function AdminQuestionEditorPage() {
   const submitQuestionDraft = async (event) => {
     event.preventDefault();
     setStatusNotice({ text: '', type: '' });
+    setSyncWarning('');
+
+    const trimmedContent = questionDraft.content.trim();
+    const trimmedOptions = [
+      questionDraft.optionA.trim(),
+      questionDraft.optionB.trim(),
+      questionDraft.optionC.trim(),
+      questionDraft.optionD.trim()
+    ];
+
+    if (!trimmedContent) {
+      setStatusNotice({ text: 'Vui lòng nhập nội dung câu hỏi.', type: 'error' });
+      return;
+    }
+
+    if (trimmedOptions.some((opt) => !opt)) {
+      setStatusNotice({ text: 'Vui lòng nhập đầy đủ cả 4 phương án A, B, C, D.', type: 'error' });
+      return;
+    }
+
+    if (!['A', 'B', 'C', 'D'].includes(questionDraft.correctAnswer)) {
+      setStatusNotice({ text: 'Vui lòng chọn đáp án đúng hợp lệ (A, B, C hoặc D).', type: 'error' });
+      return;
+    }
 
     const requestBody = {
       subject: questionDraft.subject,
       grade: questionDraft.grade,
+      topic: questionDraft.topic.trim(),
       difficulty: questionDraft.difficulty,
-      content: questionDraft.content,
+      content: trimmedContent,
       options: [
-        { key: 'A', text: questionDraft.optionA },
-        { key: 'B', text: questionDraft.optionB },
-        { key: 'C', text: questionDraft.optionC },
-        { key: 'D', text: questionDraft.optionD }
+        { key: 'A', text: trimmedOptions[0] },
+        { key: 'B', text: trimmedOptions[1] },
+        { key: 'C', text: trimmedOptions[2] },
+        { key: 'D', text: trimmedOptions[3] }
       ],
       correctAnswer: questionDraft.correctAnswer,
-      explanation: questionDraft.explanation
+      explanation: questionDraft.explanation.trim()
     };
 
     try {
@@ -80,7 +110,15 @@ function AdminQuestionEditorPage() {
       const responseData = await res.json();
       if (!res.ok) throw new Error(responseData.message || 'Lỗi');
 
-      setStatusNotice({ text: editingQuestionId ? 'Cập nhật thành công' : 'Thêm câu hỏi thành công!', type: 'success' });
+      setStatusNotice({
+        text: editingQuestionId ? (responseData.message || 'Cập nhật thành công') : 'Thêm câu hỏi thành công!',
+        type: 'success'
+      });
+
+      if (editingQuestionId && responseData.warning) {
+        setSyncWarning(responseData.warning);
+      }
+
       if (!editingQuestionId) {
         setQuestionDraft({ ...questionDraft, content: '', optionA: '', optionB: '', optionC: '', optionD: '', explanation: '' });
       }
@@ -97,10 +135,10 @@ function AdminQuestionEditorPage() {
         <div className="question-form-card">
           <div className="form-header">
             <h2>{editingQuestionId ? 'Sửa câu hỏi' : 'Tạo Câu Hỏi Mới'}</h2>
-            <p>Nhập chi tiết câu hỏi và đáp án bên dưới</p>
+            <p>Nhập chi tiết câu hỏi, công thức LaTeX và đáp án bên dưới</p>
           </div>
 
-          <form onSubmit={submitQuestionDraft}>
+          <form onSubmit={submitQuestionDraft} noValidate>
             <div className="form-row">
               <div className="form-group">
                 <label>Môn học</label>
@@ -131,26 +169,37 @@ function AdminQuestionEditorPage() {
             </div>
 
             <div className="form-group">
-              <label>Nội dung câu hỏi</label>
-              <textarea id="content" rows="3" required value={questionDraft.content} onChange={updateDraftField}></textarea>
+              <label>Chủ đề (Topic)</label>
+              <input type="text" id="topic" value={questionDraft.topic} onChange={updateDraftField} placeholder="Nhập chủ đề..." />
+            </div>
+
+            <div className="form-group">
+              <label>Nội dung câu hỏi (hỗ trợ LaTeX)</label>
+              <textarea id="content" rows="3" value={questionDraft.content} onChange={updateDraftField}></textarea>
+              {questionDraft.content && (
+                <div style={{ marginTop: '8px', padding: '8px 12px', background: '#f8fafc', borderRadius: '6px', fontSize: '14px', border: '1px solid #e2e8f0' }}>
+                  <span style={{ color: '#64748b', fontWeight: 'bold' }}>Xem trước LaTeX: </span>
+                  <FormulaText text={questionDraft.content} />
+                </div>
+              )}
             </div>
 
             <div className="options-grid">
               <div className="form-group">
                 <label>Đáp án A</label>
-                <input type="text" id="optionA" required value={questionDraft.optionA} onChange={updateDraftField} />
+                <input type="text" id="optionA" value={questionDraft.optionA} onChange={updateDraftField} />
               </div>
               <div className="form-group">
                 <label>Đáp án B</label>
-                <input type="text" id="optionB" required value={questionDraft.optionB} onChange={updateDraftField} />
+                <input type="text" id="optionB" value={questionDraft.optionB} onChange={updateDraftField} />
               </div>
               <div className="form-group">
                 <label>Đáp án C</label>
-                <input type="text" id="optionC" required value={questionDraft.optionC} onChange={updateDraftField} />
+                <input type="text" id="optionC" value={questionDraft.optionC} onChange={updateDraftField} />
               </div>
               <div className="form-group">
                 <label>Đáp án D</label>
-                <input type="text" id="optionD" required value={questionDraft.optionD} onChange={updateDraftField} />
+                <input type="text" id="optionD" value={questionDraft.optionD} onChange={updateDraftField} />
               </div>
             </div>
 
@@ -171,6 +220,24 @@ function AdminQuestionEditorPage() {
 
             {statusNotice.text && (
               <div className={`msg-box ${statusNotice.type}`}>{statusNotice.text}</div>
+            )}
+
+            {syncWarning && (
+              <div
+                style={{
+                  marginTop: '10px',
+                  marginBottom: '12px',
+                  padding: '12px 14px',
+                  borderRadius: '8px',
+                  background: '#fffbeb',
+                  color: '#92400e',
+                  border: '1px solid #fcd34d',
+                  fontSize: '14px',
+                  fontWeight: 500
+                }}
+              >
+                ⚠️ {syncWarning}
+              </div>
             )}
 
             <button type="submit" className="btn-save-question">{editingQuestionId ? 'Cập nhật' : 'Lưu câu hỏi vào ngân hàng'}</button>

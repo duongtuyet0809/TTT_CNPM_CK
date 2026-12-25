@@ -14,7 +14,9 @@ function AccountSettingsPage() {
   });
   const [displayName, setDisplayName] = useState(() => {
     const cached = localStorage.getItem('currentUser');
-    return cached ? (JSON.parse(cached).name || '') : '';
+    if (!cached) return '';
+    const parsed = JSON.parse(cached);
+    return parsed.hoTen || parsed.name || '';
   });
   const [emailAddress, setEmailAddress] = useState(() => {
     const cached = localStorage.getItem('currentUser');
@@ -44,7 +46,7 @@ function AccountSettingsPage() {
         setPhoneInput(profilePayload.phoneNumber || '');
         if (profilePayload.user) {
           setAccountRole((prev) => profilePayload.user.role || prev);
-          setDisplayName((prev) => profilePayload.user.name || prev);
+          setDisplayName((prev) => profilePayload.user.hoTen || profilePayload.user.name || prev);
           setEmailAddress((prev) => profilePayload.user.email || prev);
         }
       } catch {
@@ -68,6 +70,7 @@ function AccountSettingsPage() {
     }
 
     const updatePayload = {
+      hoTen: displayName,
       name: displayName,
       phoneNumber: phoneInput
     };
@@ -87,7 +90,7 @@ function AccountSettingsPage() {
 
       const cachedRaw = localStorage.getItem('currentUser');
       const parsedUser = cachedRaw ? JSON.parse(cachedRaw) : {};
-      const syncedUser = { ...parsedUser, name: displayName, profile: responseData.profile };
+      const syncedUser = { ...parsedUser, hoTen: displayName, name: displayName, profile: responseData.profile };
       localStorage.setItem('currentUser', JSON.stringify(syncedUser));
 
       setNewPassword('');

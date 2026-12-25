@@ -80,7 +80,7 @@ function StudentScoreHistoryPage() {
                     </td>
                     <td className="text-center">
                       <button className="btn-detail-view" onClick={() => routerNavigate(`/student/review/${entry._id}`)}>
-                        Xem lại
+                        Xem chi tiết
                       </button>
                     </td>
                   </tr>

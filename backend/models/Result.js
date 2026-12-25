@@ -6,6 +6,10 @@ const submissionResultSchema = new mongoose.Schema({
     ref: 'User',
     required: true
   },
+  hoTen: {
+    type: String,
+    trim: true
+  },
   exam: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'Exam',

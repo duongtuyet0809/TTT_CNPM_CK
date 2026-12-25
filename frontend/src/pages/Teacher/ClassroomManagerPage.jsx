@@ -84,7 +84,7 @@ function ClassroomManagerPage() {
       <TeacherSidebarShell />
       <div className="create-exam-container">
         <div className="page-header">
-          <h2>Quản Lý Lớp Học &amp; Phân Quyền</h2>
+          <h2>Quản Lý Lớp Học</h2>
         </div>
 
         {errorMessage && <div className="msg-box error">{errorMessage}</div>}

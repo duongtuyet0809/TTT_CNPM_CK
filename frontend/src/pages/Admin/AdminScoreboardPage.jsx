@@ -1,10 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useParams, useNavigate } from 'react-router-dom';
 import AdminSidebarShell from '../../components/AdminSidebarShell';
+import { exportSingleResultExcel, resolveStudentFullName } from '../../utils/exportHelper';
 import './AdminScoreboardPage.css';
 
 function AdminScoreboardPage() {
   const { id } = useParams();
+  const routerNavigate = useNavigate();
   const [scoreRows, setScoreRows] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -24,21 +26,34 @@ function AdminScoreboardPage() {
     loadExamScores();
   }, [id]);
 
+  const escapeCsvCell = (value) => {
+    const str = String(value ?? '');
+    if (/[",\n]/.test(str)) {
+      return `"${str.replace(/"/g, '""')}"`;
+    }
+    return str;
+  };
+
   const downloadCsvReport = () => {
-    const csvColumns = ['Student', 'Score', 'Total Questions', 'Correct Count', 'Submitted At'];
+    const csvColumns = ['Họ và tên', 'Email', 'Điểm', 'Tổng câu', 'Số câu đúng', 'Thời gian nộp'];
     const csvRows = scoreRows.map((row) => [
-      row.student.name || row.student.email,
+      resolveStudentFullName(row),
+      row.student?.email || '',
       row.score,
       row.totalQuestions,
       row.correctCount,
-      row.completedAt || ''
+      row.completedAt ? new Date(row.completedAt).toLocaleString('vi-VN') : ''
     ]);
-    const csvBody = csvColumns.join(',') + '\n' + csvRows.map((item) => item.join(',')).join('\n');
-    const fileBlob = new Blob([csvBody], { type: 'text/csv' });
+    const csvBody =
+      '\uFEFF' +
+      csvColumns.map(escapeCsvCell).join(',') +
+      '\n' +
+      csvRows.map((item) => item.map(escapeCsvCell).join(',')).join('\n');
+    const fileBlob = new Blob([csvBody], { type: 'text/csv;charset=utf-8;' });
     const objectUrl = URL.createObjectURL(fileBlob);
     const downloadAnchor = document.createElement('a');
     downloadAnchor.href = objectUrl;
-    downloadAnchor.download = `results_${id}.csv`;
+    downloadAnchor.download = `KetQua_BaiThi_${id}.csv`;
     downloadAnchor.click();
     URL.revokeObjectURL(objectUrl);
   };
@@ -60,20 +75,43 @@ function AdminScoreboardPage() {
               <thead>
                 <tr>
                   <th>STT</th>
-                  <th>Học sinh</th>
+                  <th>Họ và tên</th>
+                  <th>Email</th>
                   <th>Điểm</th>
                   <th>Số câu đúng</th>
                   <th>Tổng câu</th>
+                  <th>Thao tác</th>
                 </tr>
               </thead>
               <tbody>
                 {scoreRows.map((row, idx) => (
                   <tr key={row._id}>
                     <td>{idx + 1}</td>
-                    <td style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{row.student?.name || row.student?.email}</td>
+                    <td style={{ fontWeight: 600, color: 'var(--text-primary)' }}>
+                      {resolveStudentFullName(row)}
+                    </td>
+                    <td>{row.student?.email || '—'}</td>
                     <td><span className="score-pill">{row.score}</span></td>
                     <td>{row.correctCount}</td>
                     <td>{row.totalQuestions}</td>
+                    <td>
+                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                        <button
+                          type="button"
+                          className="btn-view-detail"
+                          onClick={() => routerNavigate(`/admin/review/${row._id}`)}
+                        >
+                          Xem chi tiết
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-row-export"
+                          onClick={() => exportSingleResultExcel(row)}
+                        >
+                          Xuất Excel
+                        </button>
+                      </div>
+                    </td>
                   </tr>
                 ))}
               </tbody>

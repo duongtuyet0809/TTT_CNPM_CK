@@ -3,10 +3,17 @@
   flex-direction: column;
 }
 
+.join-page-wrapper {
+  width: 100%;
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 28px 24px 56px;
+}
+
 .join-card {
-  width: calc(100% - 32px);
+  width: 100%;
   max-width: 500px;
-  margin: 56px auto;
+  margin: 12px auto 36px;
   background: var(--bg-surface);
   border: 1px solid var(--border-color);
   border-radius: 22px;
@@ -88,4 +95,113 @@
   background: var(--danger-soft);
   color: #b91c1c;
   border: 1px solid #fecaca;
+}
+
+.enrolled-classes-section {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: 20px;
+  padding: 26px 28px;
+  box-shadow: var(--shadow-card);
+}
+
+.enrolled-section-header {
+  margin-bottom: 18px;
+}
+
+.enrolled-section-header h3 {
+  font-size: 19px;
+  font-weight: 800;
+  color: var(--text-primary);
+  margin: 0 0 6px 0;
+}
+
+.enrolled-section-header p {
+  font-size: 14px;
+  color: var(--text-muted);
+  margin: 0;
+}
+
+.enrolled-empty-box {
+  padding: 28px 18px;
+  text-align: center;
+  color: var(--text-muted);
+  background: var(--bg-surface-muted);
+  border: 1px dashed var(--border-color);
+  border-radius: 14px;
+  font-size: 14.5px;
+}
+
+.enrolled-classes-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 16px;
+}
+
+.enrolled-class-card {
+  border: 1px solid var(--border-color);
+  border-radius: 16px;
+  padding: 18px 20px;
+  background: var(--bg-surface-muted);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.enrolled-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.enrolled-card-top h4 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.enrolled-code-pill {
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.enrolled-card-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13.5px;
+  color: var(--text-secondary);
+}
+
+.enrolled-card-meta span {
+  color: var(--text-muted);
+}
+
+.btn-leave-class {
+  width: 100%;
+  padding: 9px 14px;
+  border-radius: 10px;
+  border: 1px solid #fecaca;
+  background: #fef2f2;
+  color: #dc2626;
+  font-weight: 700;
+  font-size: 13.5px;
+  transition: background 0.15s ease;
+}
+
+.btn-leave-class:hover:not(:disabled) {
+  background: #fee2e2;
+}
+
+.btn-leave-class:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
 }

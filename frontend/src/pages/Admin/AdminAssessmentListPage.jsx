@@ -48,10 +48,18 @@ function AdminAssessmentListPage() {
       const authToken = localStorage.getItem('token');
       const reqHeaders = {};
       if (authToken) reqHeaders.Authorization = `Bearer ${authToken}`;
-      const res = await fetch(`http://localhost:5001/api/admin/exams/${examId}`, {
+      let res = await fetch(`http://localhost:5001/api/admin/exams/${examId}`, {
         method: 'DELETE',
         headers: reqHeaders
       });
+      if (res.status === 409) {
+        const warnData = await res.json();
+        if (!window.confirm(`⚠️ CẢNH BÁO: ${warnData.message}`)) return;
+        res = await fetch(`http://localhost:5001/api/admin/exams/${examId}?force=true`, {
+          method: 'DELETE',
+          headers: reqHeaders
+        });
+      }
       if (!res.ok) throw new Error('Xóa thất bại');
       setAssessmentRows((prev) => prev.filter((item) => item._id !== examId));
     } catch (err) {

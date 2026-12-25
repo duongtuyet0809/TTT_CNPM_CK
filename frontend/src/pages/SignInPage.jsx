@@ -15,6 +15,13 @@ function SignInPage() {
     event.preventDefault();
     setErrorMessage('');
 
+    const trimmedEmail = emailInput.trim();
+    const trimmedPassword = passwordInput.trim();
+    if (!trimmedEmail || !trimmedPassword) {
+      setErrorMessage('Vui lòng nhập đầy đủ tài khoản và mật khẩu');
+      return;
+    }
+
     try {
       const response = await fetch(loginApiUrl, {
         method: 'POST',
@@ -22,8 +29,8 @@ function SignInPage() {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          email: emailInput,
-          password: passwordInput,
+          email: trimmedEmail,
+          password: trimmedPassword,
           role: selectedRole
         }),
       });
@@ -34,9 +41,10 @@ function SignInPage() {
         localStorage.setItem('token', payload.token);
         localStorage.setItem('currentUser', JSON.stringify(payload.user));
 
-        if (selectedRole === 'teacher') {
+        const targetRole = payload.user?.role || selectedRole;
+        if (targetRole === 'teacher') {
           routerNavigate('/teacher');
-        } else if (selectedRole === 'admin') {
+        } else if (targetRole === 'admin') {
           routerNavigate('/admin');
         } else {
           routerNavigate('/student');
@@ -134,7 +142,7 @@ function SignInPage() {
               </button>
             </div>
 
-            <form className="login-form" onSubmit={submitSignIn}>
+            <form className="login-form" onSubmit={submitSignIn} noValidate>
               <div className="form-group">
                 <label htmlFor="email">Email</label>
                 <input

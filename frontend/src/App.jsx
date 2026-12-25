@@ -1,6 +1,5 @@
-import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import PublicHeader from './components/PublicHeader';
-import TeacherSidebarShell from './components/TeacherSidebarShell';
 import RoleAccessGuard from './components/RoleAccessGuard';
 
 import LandingPage from './pages/LandingPage';
@@ -36,18 +35,6 @@ import ActivityHistoryPage from './pages/Admin/ActivityHistoryPage';
 import AdminQuestionCatalogPage from './pages/Admin/AdminQuestionCatalogPage';
 import AdminQuestionEditorPage from './pages/Admin/AdminQuestionEditorPage';
 
-const PendingFeatureShell = ({ title }) => (
-  <div className="teacher-bg">
-    <TeacherSidebarShell />
-    <div className="app-content-container">
-      <div className="modern-card" style={{ padding: '48px 32px', textAlign: 'center', color: 'var(--text-secondary)' }}>
-        <h2 style={{ color: 'var(--text-primary)', marginBottom: '8px' }}>{title}</h2>
-        <p>Tính năng đang phát triển.</p>
-      </div>
-    </div>
-  </div>
-);
-
 function App() {
   return (
     <Router>
@@ -72,8 +59,9 @@ function App() {
         <Route path="/teacher/import" element={<RoleAccessGuard allowedRole="teacher"><BulkQuestionImportPage /></RoleAccessGuard>} />
         <Route path="/teacher/create" element={<RoleAccessGuard allowedRole="teacher"><AuthoringHubPage /></RoleAccessGuard>} />
         <Route path="/teacher/create-question" element={<RoleAccessGuard allowedRole="teacher"><QuestionAuthorPage /></RoleAccessGuard>} />
-        <Route path="/teacher/create-exam" element={<RoleAccessGuard allowedRole="teacher"><PendingFeatureShell title="Tạo Bài Thi" /></RoleAccessGuard>} />
+        <Route path="/teacher/create-exam" element={<Navigate to="/teacher/organize/bank" replace />} />
         <Route path="/teacher/history" element={<RoleAccessGuard allowedRole="teacher"><TeacherScoreReportsPage /></RoleAccessGuard>} />
+        <Route path="/teacher/review/:id" element={<RoleAccessGuard allowedRole="teacher"><SubmissionReviewPage /></RoleAccessGuard>} />
         <Route path="/teacher/profile-edit" element={<RoleAccessGuard allowedRole="teacher"><AccountSettingsPage /></RoleAccessGuard>} />
         <Route path="/teacher/classes" element={<RoleAccessGuard allowedRole="teacher"><ClassroomManagerPage /></RoleAccessGuard>} />
         <Route path="/teacher/class/:id" element={<RoleAccessGuard allowedRole="teacher"><ClassroomRosterPage /></RoleAccessGuard>} />
@@ -83,6 +71,7 @@ function App() {
         <Route path="/admin/users" element={<RoleAccessGuard allowedRole="admin"><AccountDirectoryPage /></RoleAccessGuard>} />
         <Route path="/admin/exams" element={<RoleAccessGuard allowedRole="admin"><AdminAssessmentListPage /></RoleAccessGuard>} />
         <Route path="/admin/exams/:id/results" element={<RoleAccessGuard allowedRole="admin"><AdminScoreboardPage /></RoleAccessGuard>} />
+        <Route path="/admin/review/:id" element={<RoleAccessGuard allowedRole="admin"><SubmissionReviewPage /></RoleAccessGuard>} />
         <Route path="/admin/audit-log" element={<RoleAccessGuard allowedRole="admin"><ActivityHistoryPage /></RoleAccessGuard>} />
         <Route path="/admin/question-bank" element={<RoleAccessGuard allowedRole="admin"><AdminQuestionCatalogPage /></RoleAccessGuard>} />
         <Route path="/admin/create-question" element={<RoleAccessGuard allowedRole="admin"><AdminQuestionEditorPage /></RoleAccessGuard>} />

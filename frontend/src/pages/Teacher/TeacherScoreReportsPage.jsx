@@ -1,13 +1,20 @@
-import React, { useEffect, useState, useCallback } from 'react';
-import { useLocation } from 'react-router-dom';
+import React, { useEffect, useState, useCallback, useMemo } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import * as XLSX from 'xlsx';
 import renderMathInElement from 'katex/contrib/auto-render';
 import { normalizeLatexText } from '../../utils/latexHelper';
+import {
+  exportSingleResultCsv,
+  exportSingleResultExcel,
+  resolveStudentFullName,
+  slugifyVietnameseFilename
+} from '../../utils/exportHelper';
 import TeacherSidebarShell from '../../components/TeacherSidebarShell';
 import './TeacherScoreReportsPage.css';
 
 function TeacherScoreReportsPage() {
   const currentLocation = useLocation();
+  const routerNavigate = useNavigate();
   const [examList, setExamList] = useState([]);
   const [chosenExamId, setChosenExamId] = useState(currentLocation.state?.selectedExamId || '');
   const [scoreRows, setScoreRows] = useState([]);
@@ -19,7 +26,7 @@ function TeacherScoreReportsPage() {
     try {
       const res = await fetch(`http://localhost:5001/api/results/exam/${examId}`);
       const payload = await res.json();
-      setScoreRows(payload);
+      setScoreRows(Array.isArray(payload) ? payload : []);
     } catch (err) {
       console.error('Lỗi khi lấy kết quả', err);
       setScoreRows([]);
@@ -85,7 +92,7 @@ function TeacherScoreReportsPage() {
       })
       .then((res) => res.json())
       .then((payload) => {
-        if (activeMount) setScoreRows(payload);
+        if (activeMount) setScoreRows(Array.isArray(payload) ? payload : []);
       })
       .catch((err) => {
         console.error('Lỗi khi lấy kết quả', err);
@@ -100,17 +107,65 @@ function TeacherScoreReportsPage() {
     };
   }, [chosenExamId]);
 
-  const exportScoreboardSpreadsheet = () => {
-    if (!scoreRows || scoreRows.length === 0) {
-      return alert('Không có dữ liệu điểm số để xuất file!');
+  const activeExam = useMemo(
+    () => examList.find((item) => item._id === chosenExamId) || null,
+    [examList, chosenExamId]
+  );
+
+  const scoreStats = useMemo(() => {
+    const total = scoreRows.length;
+    if (total === 0) {
+      return {
+        total: 0,
+        avg: 'Chưa có dữ liệu',
+        max: 'Chưa có dữ liệu',
+        min: 'Chưa có dữ liệu',
+        distribution: [
+          { label: 'Giỏi (8.0 – 10)', count: 0, pct: 0, color: '#10b981' },
+          { label: 'Khá (6.5 – < 8.0)', count: 0, pct: 0, color: '#3b82f6' },
+          { label: 'Trung bình (5.0 – < 6.5)', count: 0, pct: 0, color: '#f59e0b' },
+          { label: 'Yếu / Kém (< 5.0)', count: 0, pct: 0, color: '#ef4444' }
+        ]
+      };
     }
 
-    const activeExam = examList.find((item) => item._id === chosenExamId);
+    const numericScores = scoreRows.map((row) => Number(row.score || 0));
+    const sum = numericScores.reduce((acc, val) => acc + val, 0);
+    const maxVal = Math.max(...numericScores);
+    const minVal = Math.min(...numericScores);
+
+    const excellent = numericScores.filter((s) => s >= 8).length;
+    const good = numericScores.filter((s) => s >= 6.5 && s < 8).length;
+    const average = numericScores.filter((s) => s >= 5 && s < 6.5).length;
+    const weak = numericScores.filter((s) => s < 5).length;
+
+    return {
+      total,
+      avg: (sum / total).toFixed(2),
+      max: maxVal.toFixed(2),
+      min: minVal.toFixed(2),
+      distribution: [
+        { label: 'Giỏi (8.0 – 10)', count: excellent, pct: Math.round((excellent / total) * 100), color: '#10b981' },
+        { label: 'Khá (6.5 – < 8.0)', count: good, pct: Math.round((good / total) * 100), color: '#3b82f6' },
+        { label: 'Trung bình (5.0 – < 6.5)', count: average, pct: Math.round((average / total) * 100), color: '#f59e0b' },
+        { label: 'Yếu / Kém (< 5.0)', count: weak, pct: Math.round((weak / total) * 100), color: '#ef4444' }
+      ]
+    };
+  }, [scoreRows]);
+
+  const exportScoreboardSpreadsheet = () => {
+    if (!scoreRows || scoreRows.length === 0) {
+      return alert('Chưa có bài nộp nào để xuất bảng điểm!');
+    }
+
     const examTitle = activeExam ? activeExam.title : 'Bai_Thi';
+    const fallbackClassName = activeExam?.classId?.className || '—';
 
     const sheetRows = scoreRows.map((entry, idx) => ({
       'STT': idx + 1,
-      'Họ và tên': entry.student?.name || entry.student?.fullName || entry.student?.email || 'Chưa cập nhật',
+      'Họ và tên': resolveStudentFullName(entry),
+      'Mã SV': entry.student?.studentCode || '',
+      'Lớp': entry.className || fallbackClassName,
       'Email': entry.student?.email || 'Trống',
       'Số câu đúng': entry.correctCount,
       'Tổng số câu': entry.totalQuestions,
@@ -122,8 +177,37 @@ function TeacherScoreReportsPage() {
     const workbook = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(workbook, worksheet, 'Bảng Điểm');
 
-    const safeTitle = examTitle.replace(/[^a-zA-Z0-9]/g, '_');
-    XLSX.writeFile(workbook, `Bang_diem_${safeTitle}.xlsx`);
+    const safeTitle = slugifyVietnameseFilename(examTitle, 'Bai_Thi');
+    XLSX.writeFile(workbook, `Bang_diem_${safeTitle}.xlsx`, { bookType: 'xlsx' });
+  };
+
+  const exportStudentSubmission = async (entry, format = 'xlsx') => {
+    const examTitle = activeExam ? activeExam.title : 'BaiThi';
+    const fallbackClassName = activeExam?.classId?.className || '';
+    try {
+      const authToken = localStorage.getItem('token');
+      const res = await fetch(`http://localhost:5001/api/results/${entry._id}`, {
+        headers: authToken ? { Authorization: `Bearer ${authToken}` } : {}
+      });
+      if (res.ok) {
+        const detailData = await res.json();
+        const enriched = { ...detailData, className: detailData.className || entry.className || fallbackClassName };
+        if (format === 'csv') {
+          exportSingleResultCsv(enriched, examTitle);
+        } else {
+          exportSingleResultExcel(enriched, examTitle);
+        }
+        return;
+      }
+    } catch {
+      // Fallback to summary export
+    }
+    const fallbackEntry = { ...entry, className: entry.className || fallbackClassName };
+    if (format === 'csv') {
+      exportSingleResultCsv(fallbackEntry, examTitle);
+    } else {
+      exportSingleResultExcel(fallbackEntry, examTitle);
+    }
   };
 
   const printAssessmentPdf = async () => {
@@ -161,8 +245,9 @@ function TeacherScoreReportsPage() {
       });
 
       popupWindow.document.write(`
-        <html>
+        <html lang="vi">
           <head>
+            <meta charset="UTF-8" />
             <title>Đề thi: ${examDoc.title}</title>
             <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.css">
             <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.js"></script>
@@ -263,7 +348,7 @@ function TeacherScoreReportsPage() {
       <TeacherSidebarShell />
       <div className="teacher-results-container">
         <div className="history-top-bar">
-          <h2>Lịch sử bài thi</h2>
+          <h2>Thống kê &amp; Bảng điểm bài thi</h2>
         </div>
 
         {isLoadingExams ? (
@@ -274,7 +359,7 @@ function TeacherScoreReportsPage() {
               <option value="">-- Chọn bài thi --</option>
               {examList.map((examRow) => (
                 <option key={examRow._id} value={examRow._id}>
-                  {examRow.title} ({new Date(examRow.startTime).toLocaleDateString('vi-VN')})
+                  {examRow.title} {examRow.classId?.className ? `(${examRow.classId.className})` : ''} — {new Date(examRow.startTime).toLocaleDateString('vi-VN')}
                 </option>
               ))}
             </select>
@@ -288,6 +373,7 @@ function TeacherScoreReportsPage() {
                 className="btn-export-excel"
                 onClick={exportScoreboardSpreadsheet}
                 disabled={!scoreRows.length}
+                title={!scoreRows.length ? 'Chưa có bài nộp để xuất bảng điểm' : 'Xuất bảng điểm ra Excel (.xlsx)'}
               >
                 Xuất Excel Bảng Điểm
               </button>
@@ -303,18 +389,69 @@ function TeacherScoreReportsPage() {
           </div>
         )}
 
+        {chosenExamId && !isLoadingScores && (
+          <>
+            <div className="report-stats-grid">
+              <div className="report-stat-card">
+                <span className="report-stat-label">Tổng lượt nộp</span>
+                <strong className="report-stat-value">{scoreStats.total}</strong>
+              </div>
+              <div className="report-stat-card">
+                <span className="report-stat-label">Điểm trung bình</span>
+                <strong className="report-stat-value">{scoreStats.avg}</strong>
+              </div>
+              <div className="report-stat-card">
+                <span className="report-stat-label">Điểm cao nhất</span>
+                <strong className="report-stat-value text-emerald">{scoreStats.max}</strong>
+              </div>
+              <div className="report-stat-card">
+                <span className="report-stat-label">Điểm thấp nhất</span>
+                <strong className="report-stat-value text-rose">{scoreStats.min}</strong>
+              </div>
+            </div>
+
+            <div className="score-distribution-card">
+              <h3>Phổ điểm kỳ thi</h3>
+              {scoreStats.total === 0 ? (
+                <p style={{ color: 'var(--text-muted)', margin: 0, fontSize: '14px' }}>
+                  Chưa có dữ liệu bài nộp để thống kê phổ điểm.
+                </p>
+              ) : (
+                <div className="distribution-list">
+                  {scoreStats.distribution.map((bucket) => (
+                    <div key={bucket.label} className="distribution-row">
+                      <span className="distribution-label">{bucket.label}</span>
+                      <div className="distribution-bar-track">
+                        <div
+                          className="distribution-bar-fill"
+                          style={{ width: `${bucket.pct}%`, backgroundColor: bucket.color }}
+                        />
+                      </div>
+                      <span className="distribution-count">
+                        {bucket.count} SV ({bucket.pct}%)
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </>
+        )}
+
         {isLoadingScores ? (
           <div className="modern-card" style={{ padding: 28, color: 'var(--text-muted)' }}>Đang tải kết quả...</div>
         ) : (
-          <div className="modern-table-card">
+          <div className="modern-table-card" style={{ overflowX: 'auto' }}>
             <table className="results-table">
               <thead>
                 <tr>
                   <th>STT</th>
-                  <th>Học sinh</th>
-                  <th>Điểm</th>
+                  <th>Họ và tên</th>
+                  <th>Lớp</th>
                   <th>Số câu đúng</th>
-                  <th>Tổng câu</th>
+                  <th>Điểm</th>
+                  <th>Thời gian nộp</th>
+                  <th>Thao tác</th>
                 </tr>
               </thead>
               <tbody>
@@ -322,15 +459,52 @@ function TeacherScoreReportsPage() {
                   <tr key={entry._id}>
                     <td>{idx + 1}</td>
                     <td style={{ fontWeight: 600, color: 'var(--text-primary)' }}>
-                      {entry.student?.name || entry.student?.fullName || entry.student?.username || entry.student?.email}
+                      {resolveStudentFullName(entry)}
+                      {entry.student?.studentCode && (
+                        <div style={{ fontSize: '12px', color: 'var(--text-muted)', fontWeight: 500 }}>
+                          MSV: {entry.student.studentCode}
+                        </div>
+                      )}
                     </td>
+                    <td>{entry.className || activeExam?.classId?.className || '—'}</td>
+                    <td>{entry.correctCount}/{entry.totalQuestions}</td>
                     <td><span className="score-pill">{entry.score}</span></td>
-                    <td>{entry.correctCount}</td>
-                    <td>{entry.totalQuestions}</td>
+                    <td>{entry.completedAt ? new Date(entry.completedAt).toLocaleString('vi-VN') : '—'}</td>
+                    <td>
+                      <div className="row-actions-group">
+                        <button
+                          type="button"
+                          className="btn-view-detail"
+                          onClick={() => routerNavigate(`/teacher/review/${entry._id}`)}
+                        >
+                          Xem chi tiết
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-row-export"
+                          onClick={() => exportStudentSubmission(entry, 'xlsx')}
+                        >
+                          Excel
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-row-csv"
+                          onClick={() => exportStudentSubmission(entry, 'csv')}
+                        >
+                          CSV
+                        </button>
+                      </div>
+                    </td>
                   </tr>
                 ))}
                 {scoreRows.length === 0 && (
-                  <tr><td colSpan={5} style={{ textAlign: 'center', padding: 28, color: 'var(--text-muted)' }}>Không có kết quả.</td></tr>
+                  <tr>
+                    <td colSpan={7} style={{ textAlign: 'center', padding: 28, color: 'var(--text-muted)' }}>
+                      {chosenExamId
+                        ? 'Chưa có bài nộp nào cho kỳ thi này.'
+                        : 'Vui lòng chọn một bài thi để xem thống kê và bảng điểm.'}
+                    </td>
+                  </tr>
                 )}
               </tbody>
             </table>

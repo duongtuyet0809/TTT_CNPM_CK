@@ -19,10 +19,10 @@ function TeacherSidebarShell() {
   const resolveHeaderTitle = () => {
     if (currentRoute.pathname === '/teacher') return 'Tổng quan giảng dạy';
     if (currentRoute.pathname.startsWith('/teacher/classes') || currentRoute.pathname.startsWith('/teacher/class/')) return 'Quản lý Lớp học';
-    if (currentRoute.pathname.startsWith('/teacher/organize')) return 'Tổ chức kỳ thi';
-    if (currentRoute.pathname.startsWith('/teacher/import')) return 'Import câu hỏi Excel';
-    if (currentRoute.pathname.startsWith('/teacher/create')) return 'Tạo nội dung mới';
-    if (currentRoute.pathname.startsWith('/teacher/history')) return 'Lịch sử & Bảng điểm';
+    if (currentRoute.pathname.startsWith('/teacher/organize')) return 'Tổ chức thi / Dựng đề';
+    if (currentRoute.pathname.startsWith('/teacher/import')) return 'Import câu hỏi (CSV / Excel)';
+    if (currentRoute.pathname.startsWith('/teacher/create')) return 'Ngân hàng câu hỏi';
+    if (currentRoute.pathname.startsWith('/teacher/history')) return 'Lịch sử & Báo cáo điểm';
     if (currentRoute.pathname.startsWith('/teacher/profile-edit')) return 'Hồ sơ cá nhân';
     return 'Cổng Giáo viên';
   };
@@ -103,6 +103,25 @@ function TeacherSidebarShell() {
               </Link>
             </li>
             <li>
+              <Link
+                to="/teacher/create-question"
+                className={
+                  currentRoute.pathname.startsWith('/teacher/create') ||
+                  currentRoute.pathname.startsWith('/teacher/import')
+                    ? 'app-sidebar-link active'
+                    : 'app-sidebar-link'
+                }
+                onClick={() => setDrawerOpen(false)}
+              >
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <ellipse cx="12" cy="5" rx="9" ry="3" />
+                  <path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3" />
+                  <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5" />
+                </svg>
+                <span>Ngân hàng câu hỏi</span>
+              </Link>
+            </li>
+            <li>
               <Link to="/teacher/organize" className={resolveMenuLinkClass('/teacher/organize')} onClick={() => setDrawerOpen(false)}>
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                   <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
@@ -110,17 +129,7 @@ function TeacherSidebarShell() {
                   <line x1="16" y1="13" x2="8" y2="13" />
                   <line x1="16" y1="17" x2="8" y2="17" />
                 </svg>
-                <span>Tổ chức thi</span>
-              </Link>
-            </li>
-            <li>
-              <Link to="/teacher/create" className={resolveMenuLinkClass('/teacher/create')} onClick={() => setDrawerOpen(false)}>
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <circle cx="12" cy="12" r="10" />
-                  <line x1="12" y1="8" x2="12" y2="16" />
-                  <line x1="8" y1="12" x2="16" y2="12" />
-                </svg>
-                <span>Tạo mới</span>
+                <span>Tổ chức thi / Dựng đề</span>
               </Link>
             </li>
             <li>
@@ -130,7 +139,7 @@ function TeacherSidebarShell() {
                   <line x1="12" y1="20" x2="12" y2="4" />
                   <line x1="6" y1="20" x2="6" y2="14" />
                 </svg>
-                <span>Lịch sử bài thi</span>
+                <span>Lịch sử &amp; Báo cáo điểm</span>
               </Link>
             </li>
           </ul>

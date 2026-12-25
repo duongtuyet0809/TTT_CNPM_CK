@@ -161,7 +161,7 @@ const ClassroomRosterPage = () => {
               {enrolledStudents.map((studentRow, idx) => (
                 <tr key={idx}>
                   <td>{idx + 1}</td>
-                  <td style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{studentRow.name || 'Chưa cập nhật'}</td>
+                  <td style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{studentRow.hoTen || studentRow.username || 'Chưa cập nhật'}</td>
                   <td>{studentRow.email}</td>
                   <td><span className="status-joined">Đã tham gia</span></td>
                 </tr>

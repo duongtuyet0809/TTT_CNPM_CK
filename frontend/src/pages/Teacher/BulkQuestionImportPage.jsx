@@ -1,142 +1,311 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import * as XLSX from 'xlsx';
 import TeacherSidebarShell from '../../components/TeacherSidebarShell';
 import FormulaText from '../../components/FormulaText';
 import './QuestionAuthorPage.css';
 
-const EXPECTED_COLUMNS = ['grade', 'class', 'difficulty', 'subject', 'question', 'a', 'b', 'c', 'd', 'answer', 'explanation'];
-const PREVIEW_ROW_LIMIT = 10;
+const VALID_ANSWERS = ['A', 'B', 'C', 'D'];
 
-function splitDelimitedRow(rawLine) {
-  const csvTokenRegex = /,(?=(?:[^"]*"[^"]*")*[^"]*$)/;
-  return rawLine.split(csvTokenRegex).map((cell) => cell.replace(/^"|"$/g, '').replace(/""/g, '"'));
-}
+function parseCsvRecords(rawCsvText) {
+  const cleanedText = String(rawCsvText || '').replace(/^\uFEFF/, '');
+  const records = [];
+  let currentRow = [];
+  let currentCell = '';
+  let insideQuotes = false;
 
-function parseSpreadsheetCsv(csvText) {
-  const nonEmptyLines = csvText.split(/\r?\n/).filter((line) => line.trim() !== '');
-  if (!nonEmptyLines.length) return { error: 'File trống' };
+  for (let i = 0; i < cleanedText.length; i++) {
+    const ch = cleanedText[i];
+    const nextCh = cleanedText[i + 1];
 
-  const normalizedHeaders = splitDelimitedRow(nonEmptyLines[0]).map((col) => col.trim().toLowerCase());
-  const columnPositions = {};
-  normalizedHeaders.forEach((colName, idx) => {
-    columnPositions[colName] = idx;
-  });
-
-  for (const requiredCol of EXPECTED_COLUMNS) {
-    if (!Object.prototype.hasOwnProperty.call(columnPositions, requiredCol)) {
-      return { error: `Thiếu cột bắt buộc: ${requiredCol}` };
+    if (insideQuotes) {
+      if (ch === '"' && nextCh === '"') {
+        currentCell += '"';
+        i++;
+      } else if (ch === '"') {
+        insideQuotes = false;
+      } else {
+        currentCell += ch;
+      }
+    } else if (ch === '"') {
+      insideQuotes = true;
+    } else if (ch === ',') {
+      currentRow.push(currentCell);
+      currentCell = '';
+    } else if (ch === '\r' && nextCh === '\n') {
+      currentRow.push(currentCell);
+      records.push(currentRow);
+      currentRow = [];
+      currentCell = '';
+      i++;
+    } else if (ch === '\n' || ch === '\r') {
+      currentRow.push(currentCell);
+      records.push(currentRow);
+      currentRow = [];
+      currentCell = '';
+    } else {
+      currentCell += ch;
     }
   }
 
-  const parsedRows = [];
-  for (let lineIdx = 1; lineIdx < nonEmptyLines.length; lineIdx++) {
-    const cells = splitDelimitedRow(nonEmptyLines[lineIdx]);
-    if (cells.length < normalizedHeaders.length) continue;
-    const record = {};
-    for (const [colName, colIdx] of Object.entries(columnPositions)) {
-      record[colName] = cells[colIdx] !== undefined ? cells[colIdx].trim() : '';
-    }
-    parsedRows.push(record);
+  if (currentCell.length > 0 || currentRow.length > 0) {
+    currentRow.push(currentCell);
+    records.push(currentRow);
   }
 
-  return { headers: normalizedHeaders, rows: parsedRows };
+  return records.filter((row) => row.some((cell) => String(cell || '').trim() !== ''));
 }
 
-function mapRowsToQuestionPayloads(parsedRows) {
-  return parsedRows.map((row) => ({
-    content: row.question || '',
-    options: [
-      { text: row.a || '' },
-      { text: row.b || '' },
-      { text: row.c || '' },
-      { text: row.d || '' }
-    ],
-    correctAnswer: (row.answer || '').toUpperCase(),
-    subject: row.subject || '',
-    grade: row.grade || '',
-    difficulty: row.difficulty || 'easy',
-    explanation: row.explanation || ''
-  }));
+function normalizeDifficulty(rawValue) {
+  const lowered = String(rawValue || '').trim().toLowerCase();
+  if (['easy', 'dễ', 'de'].includes(lowered)) return 'easy';
+  if (['hard', 'khó', 'kho'].includes(lowered)) return 'hard';
+  return 'medium';
+}
+
+function mapRawRecord(recordObj, defaultSubject, defaultGrade) {
+  const pick = (...keys) => {
+    for (const k of keys) {
+      if (recordObj[k] !== undefined && recordObj[k] !== null && String(recordObj[k]).trim() !== '') {
+        return String(recordObj[k]).trim();
+      }
+    }
+    return '';
+  };
+
+  return {
+    question_text: pick('question_text', 'question', 'content', 'noi_dung'),
+    option_a: pick('option_a', 'a', 'opt_a'),
+    option_b: pick('option_b', 'b', 'opt_b'),
+    option_c: pick('option_c', 'c', 'opt_c'),
+    option_d: pick('option_d', 'd', 'opt_d'),
+    correct_answer: pick('correct_answer', 'answer', 'dap_an').toUpperCase(),
+    topic: pick('topic', 'chu_de'),
+    difficulty: normalizeDifficulty(pick('difficulty', 'do_kho')),
+    explanation: pick('explanation', 'giai_thich'),
+    subject: pick('subject', 'mon_hoc') || defaultSubject,
+    grade: pick('grade', 'khoi') || defaultGrade
+  };
 }
 
 function BulkQuestionImportPage() {
   const routerNavigate = useNavigate();
+  const [defaultSubject, setDefaultSubject] = useState('Toán');
+  const [defaultGrade, setDefaultGrade] = useState('12');
+  const [existingContentSet, setExistingContentSet] = useState(() => new Set());
   const [errorMessage, setErrorMessage] = useState('');
-  const [parsedRows, setParsedRows] = useState(null);
+  const [previewRows, setPreviewRows] = useState([]);
+  const [selectedRowKeys, setSelectedRowKeys] = useState([]);
   const [isUploading, setIsUploading] = useState(false);
+  const [importSummary, setImportSummary] = useState(null);
 
-  const readExcelFile = (pickedFile) => {
+  useEffect(() => {
+    fetch('http://localhost:5001/api/questions')
+      .then((res) => res.json())
+      .then((list) => {
+        if (Array.isArray(list)) {
+          setExistingContentSet(new Set(list.map((q) => String(q.content || '').trim().toLowerCase())));
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const validateParsedObjects = (rawObjects) => {
+    const seenInFile = new Set();
+    const validated = rawObjects.map((rawObj, idx) => {
+      const normalized = mapRawRecord(rawObj, defaultSubject, defaultGrade);
+      const rowErrors = [];
+
+      if (!normalized.question_text) {
+        rowErrors.push('Thiếu nội dung câu hỏi');
+      }
+      if (!normalized.option_a || !normalized.option_b || !normalized.option_c || !normalized.option_d) {
+        rowErrors.push('Thiếu phương án A/B/C/D');
+      }
+      if (!VALID_ANSWERS.includes(normalized.correct_answer)) {
+        rowErrors.push('Đáp án đúng phải là A, B, C hoặc D');
+      }
+
+      const contentKey = normalized.question_text.toLowerCase();
+      if (contentKey) {
+        if (seenInFile.has(contentKey)) {
+          rowErrors.push('Trùng câu hỏi trong file');
+        } else if (existingContentSet.has(contentKey)) {
+          rowErrors.push('Trùng câu hỏi đã có trong ngân hàng');
+        }
+        seenInFile.add(contentKey);
+      }
+
+      return {
+        rowKey: `row-${idx + 1}`,
+        rowNumber: idx + 1,
+        ...normalized,
+        errors: rowErrors,
+        isValid: rowErrors.length === 0
+      };
+    });
+
+    setPreviewRows(validated);
+    setSelectedRowKeys(validated.filter((r) => r.isValid).map((r) => r.rowKey));
+  };
+
+  const handleFilePick = (pickedFile) => {
     setErrorMessage('');
-    setParsedRows(null);
+    setPreviewRows([]);
+    setSelectedRowKeys([]);
     if (!pickedFile) return;
 
-    if (!pickedFile.name.toLowerCase().endsWith('.xlsx') && !pickedFile.name.toLowerCase().endsWith('.xls')) {
-      setErrorMessage('Vui lòng chọn file Excel (.xlsx, .xls)');
+    const lowerName = pickedFile.name.toLowerCase();
+    const isCsv = lowerName.endsWith('.csv');
+    const isExcel = lowerName.endsWith('.xlsx') || lowerName.endsWith('.xls');
+
+    if (!isCsv && !isExcel) {
+      setErrorMessage('Vui lòng chọn file CSV (.csv) hoặc Excel (.xlsx, .xls).');
       return;
     }
 
     const fileReader = new FileReader();
-    fileReader.onload = (loadEvt) => {
-      try {
-        const bufferBytes = new Uint8Array(loadEvt.target.result);
-        const workbook = XLSX.read(bufferBytes, { type: 'array' });
-        const primarySheet = workbook.SheetNames[0];
-
-        const csvString = XLSX.utils.sheet_to_csv(workbook.Sheets[primarySheet]);
-        const parseOutcome = parseSpreadsheetCsv(csvString);
-
-        if (parseOutcome.error) {
-          setErrorMessage(parseOutcome.error);
-          return;
+    if (isCsv) {
+      fileReader.onload = (loadEvt) => {
+        try {
+          const textContent = String(loadEvt.target.result || '');
+          const matrix = parseCsvRecords(textContent);
+          if (matrix.length < 2) {
+            setErrorMessage('File CSV không có dòng dữ liệu nào.');
+            return;
+          }
+          const headers = matrix[0].map((h) => String(h || '').trim().toLowerCase());
+          const objects = matrix.slice(1).map((cells) => {
+            const obj = {};
+            headers.forEach((h, i) => {
+              obj[h] = cells[i] !== undefined ? cells[i] : '';
+            });
+            return obj;
+          });
+          validateParsedObjects(objects);
+        } catch (err) {
+          console.error('CSV parse error', err);
+          setErrorMessage('Không thể đọc file CSV. Vui lòng kiểm tra mã hóa UTF-8 và định dạng cột.');
         }
-        if (!parseOutcome.rows.length) {
-          setErrorMessage('File không có dòng dữ liệu nào');
-          return;
+      };
+      fileReader.readAsText(pickedFile, 'UTF-8');
+    } else {
+      fileReader.onload = (loadEvt) => {
+        try {
+          const bufferBytes = new Uint8Array(loadEvt.target.result);
+          const workbook = XLSX.read(bufferBytes, { type: 'array', codepage: 65001 });
+          const primarySheet = workbook.SheetNames[0];
+          const rawJson = XLSX.utils.sheet_to_json(workbook.Sheets[primarySheet], { defval: '' });
+          if (!rawJson.length) {
+            setErrorMessage('File Excel không có dòng dữ liệu nào.');
+            return;
+          }
+          const normalizedKeysObjects = rawJson.map((row) => {
+            const mapped = {};
+            Object.keys(row).forEach((k) => {
+              mapped[String(k).trim().toLowerCase()] = row[k];
+            });
+            return mapped;
+          });
+          validateParsedObjects(normalizedKeysObjects);
+        } catch (err) {
+          console.error('XLSX parse error', err);
+          setErrorMessage('Không thể đọc file Excel. Định dạng dữ liệu có thể không đúng.');
         }
-
-        const uniqueGrades = Array.from(new Set(parseOutcome.rows.map((r) => r.grade)));
-        const uniqueClasses = Array.from(new Set(parseOutcome.rows.map((r) => r.class)));
-        const uniqueSubjects = Array.from(new Set(parseOutcome.rows.map((r) => r.subject)));
-        if (uniqueGrades.length > 1) return setErrorMessage(`Các dòng có nhiều khối khác nhau: ${uniqueGrades.join(', ')}`);
-        if (uniqueClasses.length > 1) return setErrorMessage(`Các dòng có nhiều lớp khác nhau: ${uniqueClasses.join(', ')}`);
-        if (uniqueSubjects.length > 1) return setErrorMessage(`Các dòng có nhiều môn khác nhau: ${uniqueSubjects.join(', ')}`);
-
-        setParsedRows(parseOutcome.rows);
-      } catch (err) {
-        console.error('Failed to parse xlsx', err);
-        setErrorMessage('Không thể đọc file Excel. Định dạng dữ liệu có thể không đúng.');
-      }
-    };
-    fileReader.readAsArrayBuffer(pickedFile);
+      };
+      fileReader.readAsArrayBuffer(pickedFile);
+    }
   };
 
-  const commitQuestionImport = async () => {
-    if (!parsedRows || !parsedRows.length) return setErrorMessage('Không có dữ liệu để import');
+  const validRows = previewRows.filter((r) => r.isValid);
+  const invalidRows = previewRows.filter((r) => !r.isValid);
+  const allValidSelected = validRows.length > 0 && validRows.every((r) => selectedRowKeys.includes(r.rowKey));
+
+  const toggleRowSelection = (rowKey) => {
+    setSelectedRowKeys((prev) =>
+      prev.includes(rowKey) ? prev.filter((k) => k !== rowKey) : [...prev, rowKey]
+    );
+  };
+
+  const toggleSelectAllValid = () => {
+    if (allValidSelected) {
+      setSelectedRowKeys([]);
+    } else {
+      setSelectedRowKeys(validRows.map((r) => r.rowKey));
+    }
+  };
+
+  const submitSelectedQuestions = async (attachToNewExam) => {
+    const rowsToSave = previewRows.filter((r) => r.isValid && selectedRowKeys.includes(r.rowKey));
+    if (rowsToSave.length === 0) {
+      setErrorMessage('Vui lòng tick chọn ít nhất 1 câu hỏi hợp lệ để import.');
+      return;
+    }
 
     setIsUploading(true);
-    const questionPayloads = mapRowsToQuestionPayloads(parsedRows);
+    setErrorMessage('');
     const authToken = localStorage.getItem('token');
+    const cachedAccount = JSON.parse(localStorage.getItem('currentUser') || '{}');
+
+    const questionPayloads = rowsToSave.map((row) => ({
+      content: row.question_text,
+      options: [
+        { key: 'A', text: row.option_a },
+        { key: 'B', text: row.option_b },
+        { key: 'C', text: row.option_c },
+        { key: 'D', text: row.option_d }
+      ],
+      correctAnswer: row.correct_answer,
+      topic: row.topic,
+      difficulty: row.difficulty,
+      explanation: row.explanation,
+      subject: row.subject || defaultSubject,
+      grade: row.grade || defaultGrade,
+      author: cachedAccount.id || cachedAccount._id
+    }));
 
     try {
-      const saveRequests = questionPayloads.map((item) =>
-        fetch('http://localhost:5001/api/questions', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': authToken ? `Bearer ${authToken}` : ''
-          },
-          body: JSON.stringify(item)
+      const res = await fetch('http://localhost:5001/api/questions/import', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': authToken ? `Bearer ${authToken}` : ''
+        },
+        body: JSON.stringify({
+          questions: questionPayloads,
+          author: cachedAccount.id || cachedAccount._id
         })
-      );
+      });
 
-      await Promise.all(saveRequests);
+      const payload = await res.json();
+      if (!res.ok) {
+        setErrorMessage(payload.message || 'Import thất bại');
+        return;
+      }
 
-      localStorage.removeItem('importedQuestions');
-      localStorage.removeItem('importedMeta');
+      const createdIds = Array.isArray(payload.createdQuestions)
+        ? payload.createdQuestions.map((q) => q._id)
+        : [];
 
-      alert(`Đã lưu thành công ${questionPayloads.length} câu hỏi vào Ngân hàng Database!`);
-      routerNavigate('/teacher/organize/bank');
+      if (attachToNewExam && createdIds.length > 0) {
+        alert(payload.message || `Đã import thành công ${createdIds.length} câu hỏi!`);
+        routerNavigate('/teacher/organize/bank', {
+          state: {
+            preselectedQuestionIds: createdIds,
+            initialSourceFilter: 'import',
+            initialBatchId: payload.batchId || 'All'
+          }
+        });
+      } else {
+        setImportSummary({
+          message: payload.message || `Đã import thành công ${createdIds.length} câu hỏi!`,
+          batchId: payload.batchId || '',
+          createdIds,
+          createdCount: createdIds.length
+        });
+        setPreviewRows([]);
+        setSelectedRowKeys([]);
+      }
     } catch {
       setErrorMessage('Lỗi kết nối máy chủ khi đang lưu dữ liệu!');
     } finally {
@@ -149,42 +318,204 @@ function BulkQuestionImportPage() {
       <TeacherSidebarShell />
       <div className="create-exam-container">
         <div className="page-header">
-          <h2>Import Câu Hỏi (Excel)</h2>
+          <h2>Import Câu Hỏi (CSV UTF-8 / Excel)</h2>
         </div>
 
-        <div style={{ maxWidth: 900, margin: '0 auto' }}>
+        <div style={{ maxWidth: 1120, margin: '0 auto' }}>
           <div className="form-card">
+            <div className="form-row" style={{ marginBottom: '12px' }}>
+              <div className="form-group">
+                <label>Môn học mặc định (nếu file không có cột subject)</label>
+                <select value={defaultSubject} onChange={(e) => setDefaultSubject(e.target.value)}>
+                  <option value="Toán">Toán</option>
+                  <option value="Vật Lý">Vật Lý</option>
+                  <option value="Hóa Học">Hóa Học</option>
+                  <option value="Tiếng Anh">Tiếng Anh</option>
+                  <option value="Ngữ văn">Ngữ văn</option>
+                  <option value="Sinh Học">Sinh Học</option>
+                </select>
+              </div>
+              <div className="form-group">
+                <label>Khối lớp mặc định (nếu file không có cột grade)</label>
+                <select value={defaultGrade} onChange={(e) => setDefaultGrade(e.target.value)}>
+                  <option value="10">Lớp 10</option>
+                  <option value="11">Lớp 11</option>
+                  <option value="12">Lớp 12</option>
+                </select>
+              </div>
+            </div>
+
             <div className="form-group">
-              <label>Chọn file dữ liệu</label>
-              <input type="file" accept=".xlsx,.xls" onChange={(e) => readExcelFile(e.target.files[0])} disabled={isUploading} />
+              <label>Chọn file CSV (UTF-8) hoặc Excel (.xlsx, .xls)</label>
+              <input
+                type="file"
+                accept=".csv,.xlsx,.xls"
+                onChange={(e) => handleFilePick(e.target.files[0])}
+                disabled={isUploading}
+              />
+              <small style={{ color: '#64748b', display: 'block', marginTop: '6px' }}>
+                Các cột chuẩn: <code>question_text, option_a, option_b, option_c, option_d, correct_answer, topic, difficulty, explanation</code>
+              </small>
             </div>
 
             {errorMessage && <div className="msg-box error">{errorMessage}</div>}
 
-            {parsedRows && (
-              <div>
-                <div className="msg-box success">File hợp lệ: {parsedRows.length} câu (Khối {parsedRows[0].grade}, môn {parsedRows[0].subject})</div>
-                <h3>Xem trước các câu hỏi</h3>
-                <div style={{ maxHeight: 320, overflow: 'auto', border: '1px solid #eee', padding: 10 }}>
-                  {parsedRows.slice(0, PREVIEW_ROW_LIMIT).map((row, idx) => (
-                    <div key={idx} style={{ padding: 8, borderBottom: '1px solid #f3f3f3' }}>
-                      <div style={{ fontWeight: 700 }}>{idx + 1}. <FormulaText text={row.question} /></div>
-                      <div style={{ marginTop: 6 }}>
-                        <div>A. <FormulaText text={row.a} /></div>
-                        <div>B. <FormulaText text={row.b} /></div>
-                        <div>C. <FormulaText text={row.c} /></div>
-                        <div>D. <FormulaText text={row.d} /></div>
-                        <div style={{ marginTop: 6, color: '#555' }}>Đáp án: {row.answer}</div>
-                      </div>
-                    </div>
-                  ))}
+            {importSummary && (
+              <div
+                style={{
+                  marginTop: '14px',
+                  padding: '16px',
+                  borderRadius: '10px',
+                  background: '#ecfdf5',
+                  border: '1px solid #a7f3d0',
+                  color: '#065f46'
+                }}
+              >
+                <div style={{ fontWeight: 700, fontSize: '15px', marginBottom: '6px' }}>
+                  ✓ {importSummary.message}
+                </div>
+                {importSummary.batchId && (
+                  <div style={{ fontSize: '13px', marginBottom: '12px' }}>
+                    Mã đợt import: <code>{importSummary.batchId}</code>
+                  </div>
+                )}
+                <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className="btn-create"
+                    style={{ background: '#059669' }}
+                    onClick={() =>
+                      routerNavigate(
+                        `/teacher/create-question?source=import${importSummary.batchId ? `&batchId=${encodeURIComponent(importSummary.batchId)}` : ''}`
+                      )
+                    }
+                  >
+                    Mở danh sách Câu hỏi đã import
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-create"
+                    onClick={() =>
+                      routerNavigate('/teacher/organize/bank', {
+                        state: {
+                          preselectedQuestionIds: importSummary.createdIds,
+                          initialSourceFilter: 'import',
+                          initialBatchId: importSummary.batchId || 'All'
+                        }
+                      })
+                    }
+                  >
+                    Dựng đề từ bộ vừa import ({importSummary.createdCount} câu)
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {previewRows.length > 0 && (
+              <div style={{ marginTop: '16px' }}>
+                <div className="msg-box success" style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
+                  <span>
+                    Tổng: <strong>{previewRows.length}</strong> dòng — Hợp lệ: <strong>{validRows.length}</strong> — Lỗi/trùng: <strong>{invalidRows.length}</strong> — Đang chọn: <strong>{selectedRowKeys.length}</strong>
+                  </span>
+                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', cursor: 'pointer' }}>
+                    <input
+                      type="checkbox"
+                      checked={allValidSelected}
+                      onChange={toggleSelectAllValid}
+                      disabled={validRows.length === 0}
+                    />
+                    Chọn tất cả dòng hợp lệ
+                  </label>
                 </div>
 
-                <div style={{ display: 'flex', gap: 12, marginTop: 12 }}>
-                  <button className="btn-create" onClick={commitQuestionImport} disabled={isUploading}>
-                    {isUploading ? 'Đang lưu vào Database...' : 'Xác nhận import'}
+                <div style={{ maxHeight: 420, overflow: 'auto', border: '1px solid #e2e8f0', borderRadius: '10px', marginTop: '12px' }}>
+                  <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13.5px' }}>
+                    <thead>
+                      <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0', textAlign: 'left' }}>
+                        <th style={{ padding: '10px' }}>Chọn</th>
+                        <th style={{ padding: '10px' }}>Dòng</th>
+                        <th style={{ padding: '10px' }}>Nội dung (LaTeX)</th>
+                        <th style={{ padding: '10px' }}>Đáp án A / B / C / D</th>
+                        <th style={{ padding: '10px' }}>Đúng</th>
+                        <th style={{ padding: '10px' }}>Chủ đề / Độ khó</th>
+                        <th style={{ padding: '10px' }}>Trạng thái</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {previewRows.map((row) => (
+                        <tr
+                          key={row.rowKey}
+                          style={{
+                            borderBottom: '1px solid #f1f5f9',
+                            background: row.isValid ? '#ffffff' : '#fef2f2'
+                          }}
+                        >
+                          <td style={{ padding: '10px', textAlign: 'center' }}>
+                            <input
+                              type="checkbox"
+                              disabled={!row.isValid}
+                              checked={selectedRowKeys.includes(row.rowKey)}
+                              onChange={() => toggleRowSelection(row.rowKey)}
+                            />
+                          </td>
+                          <td style={{ padding: '10px', fontWeight: 600 }}>{row.rowNumber}</td>
+                          <td style={{ padding: '10px', maxWidth: '280px' }}>
+                            <FormulaText text={row.question_text} />
+                          </td>
+                          <td style={{ padding: '10px', maxWidth: '260px' }}>
+                            <div>A. <FormulaText text={row.option_a} /></div>
+                            <div>B. <FormulaText text={row.option_b} /></div>
+                            <div>C. <FormulaText text={row.option_c} /></div>
+                            <div>D. <FormulaText text={row.option_d} /></div>
+                          </td>
+                          <td style={{ padding: '10px', fontWeight: 700, color: '#059669' }}>{row.correct_answer || '—'}</td>
+                          <td style={{ padding: '10px' }}>
+                            <div>{row.topic || '—'}</div>
+                            <small style={{ color: '#64748b' }}>{row.difficulty}</small>
+                          </td>
+                          <td style={{ padding: '10px' }}>
+                            {row.isValid ? (
+                              <span style={{ color: '#059669', fontWeight: 700 }}>✓ Hợp lệ</span>
+                            ) : (
+                              <div style={{ color: '#dc2626', fontWeight: 600 }}>
+                                {row.errors.join('; ')}
+                              </div>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                <div style={{ display: 'flex', gap: 12, marginTop: 14, flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className="btn-create"
+                    onClick={() => submitSelectedQuestions(true)}
+                    disabled={isUploading || selectedRowKeys.length === 0}
+                  >
+                    {isUploading ? 'Đang lưu...' : `Lưu & Gắn vào đề thi ngay (${selectedRowKeys.length} câu)`}
                   </button>
-                  <button className="btn-create" style={{ backgroundColor: '#eee', color: '#333' }} onClick={() => setParsedRows(null)} disabled={isUploading}>
+                  <button
+                    type="button"
+                    className="btn-create"
+                    style={{ backgroundColor: '#059669' }}
+                    onClick={() => submitSelectedQuestions(false)}
+                    disabled={isUploading || selectedRowKeys.length === 0}
+                  >
+                    {isUploading ? 'Đang lưu...' : 'Chỉ lưu vào Ngân hàng'}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-create"
+                    style={{ backgroundColor: '#eee', color: '#333' }}
+                    onClick={() => {
+                      setPreviewRows([]);
+                      setSelectedRowKeys([]);
+                    }}
+                    disabled={isUploading}
+                  >
                     Hủy
                   </button>
                 </div>

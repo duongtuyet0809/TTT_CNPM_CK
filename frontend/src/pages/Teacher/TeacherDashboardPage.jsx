@@ -48,15 +48,7 @@ function TeacherDashboardPage() {
           <div className="teacher-hero-bento">
             <span className="bento-eyebrow">Bảng điều khiển giáo viên</span>
             <h1>Xin chào, {teacherName}!</h1>
-            <p>Quản lý lớp học, biên soạn ngân hàng câu hỏi và tổ chức kỳ thi trực tuyến.</p>
-            <div className="bento-hero-actions">
-              <button type="button" className="bento-btn-primary" onClick={() => routerNavigate('/teacher/organize')}>
-                Tổ chức bài thi
-              </button>
-              <button type="button" className="bento-btn-ghost" onClick={() => routerNavigate('/teacher/classes')}>
-                Quản lý lớp học
-              </button>
-            </div>
+            <p>Quản lý lớp học, biên soạn ngân hàng câu hỏi và tổ chức kỳ thi trực tuyến từ thanh điều hướng bên trái.</p>
           </div>
 
           <div className="stats-grid teacher-bento-stats">

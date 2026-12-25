@@ -2,13 +2,24 @@ const mongoose = require('mongoose');
 const bcrypt = require('bcryptjs');
 
 const accountSchema = new mongoose.Schema({
-  username: { type: String, required: true },
-  email: { type: String, required: true, unique: true },
+  hoTen: { type: String, required: true, trim: true },
+  username: { type: String, required: true, trim: true },
+  studentCode: { type: String, trim: true, default: '' },
+  email: { type: String, required: true, unique: true, trim: true },
   password: { type: String, required: true },
   role: {
     type: String,
     enum: ['student', 'teacher', 'admin'],
     default: 'student'
+  }
+}, { timestamps: true });
+
+accountSchema.pre('validate', function () {
+  if (!this.hoTen && this.username) {
+    this.hoTen = this.username;
+  }
+  if (!this.username && this.hoTen) {
+    this.username = this.hoTen;
   }
 });
 

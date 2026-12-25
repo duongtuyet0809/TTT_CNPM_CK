@@ -6,12 +6,16 @@ import './StudentDashboardPage.css';
 function StudentDashboardPage() {
   const [studentName] = useState(() => {
     const cachedRaw = localStorage.getItem('currentUser');
-    return cachedRaw ? (JSON.parse(cachedRaw).name || 'Học sinh') : 'Học sinh';
+    if (!cachedRaw) return 'Học sinh';
+    const parsed = JSON.parse(cachedRaw);
+    return parsed.hoTen || parsed.name || 'Học sinh';
   });
   const [summaryMetrics, setSummaryMetrics] = useState({ count: 0, avg: 0 });
+  const [enrolledClasses, setEnrolledClasses] = useState([]);
 
   useEffect(() => {
     const cachedRaw = localStorage.getItem('currentUser');
+    const authToken = localStorage.getItem('token');
     if (cachedRaw) {
       const account = JSON.parse(cachedRaw);
 
@@ -33,6 +37,15 @@ function StudentDashboardPage() {
           }
         })
         .catch((err) => console.error('Lỗi fetch stats:', err));
+
+      if (authToken) {
+        fetch('http://localhost:5001/api/classes/student', {
+          headers: { Authorization: `Bearer ${authToken}` }
+        })
+          .then((res) => (res.ok ? res.json() : []))
+          .then((list) => setEnrolledClasses(Array.isArray(list) ? list : []))
+          .catch(() => setEnrolledClasses([]));
+      }
     }
   }, []);
 
@@ -85,8 +98,8 @@ function StudentDashboardPage() {
               <span className="bento-step">01</span>
               <span className="bento-arrow">→</span>
             </div>
-            <h3>Tham gia lớp học</h3>
-            <p>Nhập mã 6 ký tự từ giáo viên để nhận đề thi của lớp.</p>
+            <h3>Lớp học của tôi ({enrolledClasses.length})</h3>
+            <p>Nhập mã lớp mới, xem các lớp đã tham gia hoặc rời khỏi lớp học.</p>
           </Link>
 
           <Link to="/student/join" className="bento-action-card">

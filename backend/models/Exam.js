@@ -22,6 +22,7 @@ const assessmentSchema = new mongoose.Schema({
   startTime: { type: Date, required: true },
   endTime: { type: Date, required: true },
   questions: [{
+    questionId: { type: mongoose.Schema.Types.ObjectId, ref: 'Question' },
     questionText: { type: String, required: true },
     options: {
       type: [String],
